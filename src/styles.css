@@ -183,3 +183,32 @@ textarea.input{min-height:112px;resize:vertical;line-height:1.6;font-family:inhe
   .form-footer .button{width:100%}
   .section-head{flex-wrap:wrap}
 }
+
+/* ---- public listing pages (live Supabase data) ---- */
+.skeleton{background:linear-gradient(90deg,#eef0f6 25%,#f7f8fc 37%,#eef0f6 63%);background-size:400% 100%;animation:sk-shimmer 1.4s ease infinite;border-radius:8px}
+@keyframes sk-shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+.skeleton-card{pointer-events:none}
+.sk-img{height:175px;border-radius:0}
+.sk-line{height:13px;margin:9px 0}
+.sk-line.short{width:55%}
+.sk-line.wide{height:22px;width:70%}
+.sk-cover{height:330px;border-radius:17px}
+.pg-card-noimage{width:100%;height:175px;display:grid;place-items:center;background:linear-gradient(135deg,#eef1ff,#f7f5ff);color:#a5adff}
+.details-cover.pg-card-noimage{height:330px;border-radius:17px}
+.hero-visual-empty{width:100%;min-height:260px;display:grid;place-items:center;background:#ffffff26;border-radius:17px;color:#c7c4ff}
+.photo-thumbs{display:flex;gap:10px;flex-wrap:wrap}
+.photo-thumb{padding:0;border:2px solid transparent;border-radius:11px;overflow:hidden;background:none;width:76px;height:57px}
+.photo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-thumb.active{border-color:#4f46e5}
+.photo-thumb:hover{border-color:#c8c4fa}
+.rooms-table{border:1px solid #eceef5;border-radius:13px;overflow:hidden;margin-top:14px}
+.rooms-table-row{display:grid;grid-template-columns:1.1fr 1fr .8fr .9fr 1fr;gap:8px;padding:11px 14px;font-size:12.5px;color:#596174;border-top:1px solid #f1f2f7;align-items:center}
+.rooms-table-row:first-child{border-top:0}
+.rooms-table-row.head{background:#fafbfe;font-weight:700;color:#7a8193;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px}
+.contact-note{font-size:12px;line-height:1.6;margin:0}
+.fine-print{font-size:10.5px;margin-top:14px}
+@media (max-width:640px){
+  .rooms-table-row{grid-template-columns:1fr 1fr;row-gap:4px}
+  .sk-cover{height:230px}
+  .sk-img{height:190px}
+}
