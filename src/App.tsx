@@ -10,6 +10,7 @@ import Owner from './pages/Owner'
 import Login from './pages/auth/Login'
 import Signup from './pages/auth/Signup'
 import VerifyOtp from './pages/auth/VerifyOtp'
+import OwnerApply from './pages/owner/OwnerApply'
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/student" element={<ProtectedRoute><Student /></ProtectedRoute>} />
         <Route path="/resident" element={<ProtectedRoute><Resident /></ProtectedRoute>} />
         <Route path="/owner" element={<OwnerRoute><Owner /></OwnerRoute>} />
+        <Route path="/owner/apply" element={<ProtectedRoute><OwnerApply /></ProtectedRoute>} />
       </Route>
 
       {/* Auth */}

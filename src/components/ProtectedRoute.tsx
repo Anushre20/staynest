@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { ShieldAlert, RefreshCw } from 'lucide-react'
+import { ShieldAlert, RefreshCw, Building2 } from 'lucide-react'
 import { useAuth, isOwner, OWNER_DASHBOARD, SEEKER_DASHBOARD } from '../context/AuthContext'
 import LoadingScreen from './LoadingScreen'
 
@@ -47,12 +47,15 @@ export function OwnerRoute({ children }: { children: ReactNode }) {
         <h1>Owner access required</h1>
         <p>
           {profile
-            ? 'This workspace is only available to verified PG owners. Your account is currently a seeker profile — owner roles are assigned by the StayNest team during onboarding.'
+            ? 'This workspace is only available to verified PG owners. Apply for owner access below — our team verifies your PG, and your account stays a seeker profile until approval.'
             : "We couldn't verify your access right now. Check your connection and try again — your role is read securely from your StayNest profile."}
         </p>
         <div className="denied-actions">
-          <Link className="button button-primary" to={SEEKER_DASHBOARD}>Go to my dashboard</Link>
-          <button className="button button-outline" onClick={() => void refreshProfile()}>
+          <Link className="button button-primary" to="/owner/apply">
+            <Building2 size={15} /> Apply for owner access
+          </Link>
+          <Link className="button button-outline" to={SEEKER_DASHBOARD}>Go to my dashboard</Link>
+          <button className="text-button" onClick={() => void refreshProfile()}>
             <RefreshCw size={15} /> Re-check access
           </button>
         </div>

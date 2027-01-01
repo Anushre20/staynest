@@ -128,6 +128,11 @@ export default function Signup() {
           <ArrowRight size={15} /> Enter the 6-digit code instead
         </button>
         <Link className="button button-outline full" to="/login">Continue to login</Link>
+        {intent === 'owner' && (
+          <Link className="button button-outline full" to="/owner/apply">
+            <Building2 size={15} /> Start owner onboarding
+          </Link>
+        )}
 
         <div className="auth-links">
           <button className="text-button" type="button" onClick={handleResend} disabled={resendCooldown > 0}>
