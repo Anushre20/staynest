@@ -11,6 +11,7 @@ import Login from './pages/auth/Login'
 import Signup from './pages/auth/Signup'
 import VerifyOtp from './pages/auth/VerifyOtp'
 import OwnerApply from './pages/owner/OwnerApply'
+import OwnerListingForm from './pages/owner/OwnerListingForm'
 
 export default function App() {
   return (
@@ -24,6 +25,8 @@ export default function App() {
         <Route path="/student" element={<ProtectedRoute><Student /></ProtectedRoute>} />
         <Route path="/resident" element={<ProtectedRoute><Resident /></ProtectedRoute>} />
         <Route path="/owner" element={<OwnerRoute><Owner /></OwnerRoute>} />
+        <Route path="/owner/listings/new" element={<OwnerRoute><OwnerListingForm /></OwnerRoute>} />
+        <Route path="/owner/listings/:id/edit" element={<OwnerRoute><OwnerListingForm /></OwnerRoute>} />
         <Route path="/owner/apply" element={<ProtectedRoute><OwnerApply /></ProtectedRoute>} />
       </Route>
 
