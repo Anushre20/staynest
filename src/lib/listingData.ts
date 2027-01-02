@@ -26,6 +26,7 @@ export type ListingRoomRow = {
 
 export type ListingRow = {
   id: string
+  owner_id?: string | null
   name: string
   description?: string | null
   city?: string | null

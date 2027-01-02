@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Plus, BedDouble, Building2, FileEdit, Trash2, Globe, PauseCircle,
-  RefreshCw, MapPin, DoorOpen, AlertTriangle,
+  RefreshCw, MapPin, DoorOpen, AlertTriangle, Inbox,
+  MessageSquare, CalendarDays, Phone, Mail, PhoneCall, CalendarCheck,
+  Check, X, CircleAlert,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -14,6 +16,11 @@ import {
   type ListingStatus,
   type ListingWithRooms,
 } from '../lib/listings'
+import {
+  fetchOwnerApplications, setApplicationStatus, fetchApplicantContact,
+  STATUS_CLASS, STATUS_LABEL,
+} from '../lib/applications'
+import type { ApplicationView, ApplicantContact } from '../lib/applications'
 
 const statusLabel: Record<ListingStatus, string> = {
   draft: 'Draft',
@@ -39,6 +46,58 @@ export default function Owner() {
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  // ---- Applications to this owner's listings (RLS scopes the rows) ----
+  const [apps, setApps] = useState<ApplicationView[]>([])
+  const [appsLoading, setAppsLoading] = useState(true)
+  const [appsError, setAppsError] = useState<string | null>(null)
+  const [busyAppId, setBusyAppId] = useState<string | null>(null)
+  const [appActionError, setAppActionError] = useState<string | null>(null)
+  // Applicant contact (phone/email) is released by the database ONLY
+  // for accepted/allocated applications, via the SECURITY DEFINER RPC
+  // `application_applicant_contact`. Pre-decision rows show the safe
+  // snapshot columns only (name, message, move-in, status).
+  const [applicantContacts, setApplicantContacts] = useState<Record<string, ApplicantContact>>({})
+
+  const loadApplications = useCallback(async () => {
+    setAppsLoading(true)
+    setAppsError(null)
+    try {
+      const rows = await fetchOwnerApplications()
+      setApps(rows)
+      const decided = rows.filter(
+        (row) => row.status === 'accepted' || row.status === 'allocated',
+      )
+      const contacts = await Promise.all(
+        decided.map(async (row) => [row.id, await fetchApplicantContact(row.id)] as const),
+      )
+      setApplicantContacts(
+        Object.fromEntries(
+          contacts
+            .filter((entry): entry is readonly [string, ApplicantContact] => entry[1] !== null)
+            .map(([id, contact]) => [id, contact]),
+        ),
+      )
+    } catch (err) {
+      setAppsError(err instanceof Error ? err.message : 'We could not load applications.')
+    } finally {
+      setAppsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void loadApplications() }, [loadApplications])
+
+  async function runAppAction(app: ApplicationView, status: 'contacted' | 'visit_scheduled' | 'accepted' | 'rejected') {
+    setBusyAppId(app.id)
+    setAppActionError(null)
+    const error = await setApplicationStatus(app.id, status)
+    setBusyAppId(null)
+    if (error) {
+      setAppActionError(error)
+      return
+    }
+    await loadApplications()
+  }
 
   const load = useCallback(async () => {
     if (!ownerId) return
@@ -232,6 +291,157 @@ export default function Owner() {
           </div>
         )}
       </section>
+
+      <section className="panel applications-panel">
+        <div className="section-head">
+          <div>
+            <h2>Applications</h2>
+            <p className="muted">Students who applied to your properties — review, contact, accept or reject.</p>
+          </div>
+          <span className="count-pill">{appsLoading ? '…' : `${apps.length} total`}</span>
+        </div>
+
+        {appsLoading && (
+          <div className="empty-state">
+            <span className="spinner dark spinner-lg" />
+            <b>Loading applications…</b>
+          </div>
+        )}
+
+        {!appsLoading && appsError && (
+          <div className="profile-alert" role="alert">
+            <CircleAlert size={15} />
+            <span>{appsError}</span>
+            <button className="text-button" onClick={() => void loadApplications()}>
+              <RefreshCw size={13} /> Retry
+            </button>
+          </div>
+        )}
+
+        {!appsLoading && appActionError && (
+          <div className="profile-alert" role="alert">
+            <AlertTriangle size={15} />
+            <span>{appActionError}</span>
+          </div>
+        )}
+
+        {!appsLoading && !appsError && apps.length === 0 && (
+          <div className="empty-state">
+            <Inbox size={26} />
+            <b>No applications yet</b>
+            <p className="muted">
+              Applications arrive here as soon as students apply to your published listings.
+            </p>
+            <Link className="button button-outline" to="/find">See your listings live</Link>
+          </div>
+        )}
+
+        {apps.length > 0 && (
+          <div className="application-list">
+            {apps.map((app) => {
+              // Name/message/move-in come from the row snapshot and are
+              // visible immediately; phone/email arrive only through the
+              // post-decision RPC (null while pending/rejected/withdrawn).
+              const contact = applicantContacts[app.id]
+              const name = app.student_name || contact?.name || 'Student applicant'
+              const phone = contact?.phone ?? null
+              const email = contact?.email ?? null
+              const canReview = ['pending', 'contacted', 'visit_scheduled'].includes(app.status)
+              const busy = busyAppId === app.id
+              return (
+                <div className="application-row app-row-wide" key={app.id}>
+                  <div className="application-info">
+                    <b>{name}</b>
+                    <small>
+                      <MapPin size={12} /> {app.listing?.name ?? 'Property'}
+                      {app.listing
+                        ? ` · ${[app.listing.area, app.listing.city].filter(Boolean).join(', ')}`
+                        : ''}
+                    </small>
+                    <small className="app-contact">
+                      {phone && <span><Phone size={12} /> {phone}</span>}
+                      {email && <span><Mail size={12} /> {email}</span>}
+                      {!phone && !email && canReview && (
+                        <span className="muted">Contact details unlock after acceptance</span>
+                      )}
+                    </small>
+                    {app.message && (
+                      <p className="app-message"><MessageSquare size={12} /> {app.message}</p>
+                    )}
+                    <small>
+                      <CalendarDays size={12} /> Applied {formatDate(app.created_at)}
+                      {app.move_in_date ? ` · Move-in ${formatDate(app.move_in_date)}` : ' · Move-in not set'}
+                    </small>
+                  </div>
+
+                  <div className="application-side">
+                    <span className={STATUS_CLASS[app.status] ?? 'status'}>
+                      {STATUS_LABEL[app.status] ?? app.status}
+                    </span>
+
+                    {canReview ? (
+                      <div className="app-actions">
+                        <button
+                          className="button button-outline"
+                          disabled={busy}
+                          title="Mark as contacted"
+                          onClick={() => void runAppAction(app, 'contacted')}
+                        >
+                          {busy ? <span className="spinner dark" /> : <PhoneCall size={14} />} Contacted
+                        </button>
+                        <button
+                          className="button button-outline"
+                          disabled={busy}
+                          title="Mark as visit scheduled"
+                          onClick={() => void runAppAction(app, 'visit_scheduled')}
+                        >
+                          {busy ? <span className="spinner dark" /> : <CalendarCheck size={14} />} Visit
+                        </button>
+                        <button
+                          className="button button-primary"
+                          disabled={busy}
+                          title="Accept application"
+                          onClick={() => void runAppAction(app, 'accepted')}
+                        >
+                          {busy ? <span className="spinner" /> : <Check size={14} />} Accept
+                        </button>
+                        <button
+                          className="button button-outline reject"
+                          disabled={busy}
+                          title="Reject application"
+                          onClick={() => void runAppAction(app, 'rejected')}
+                        >
+                          {busy ? <span className="spinner dark" /> : <X size={14} />} Reject
+                        </button>
+                      </div>
+                    ) : (
+                      <small className="app-decided">
+                        {app.status === 'withdrawn'
+                          ? 'The student withdrew this application.'
+                          : app.status === 'rejected'
+                            ? 'You rejected this application.'
+                            : app.status === 'accepted'
+                              ? 'Accepted — you and this student can now see each other’s contact details.'
+                              : app.status === 'allocated'
+                                ? 'Spot allocated — contact details are shared on both sides.'
+                                : ''}
+                      </small>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
     </div>
   )
+}
+
+/** "12 Jan 2027" for application / move-in dates. */
+function formatDate(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }

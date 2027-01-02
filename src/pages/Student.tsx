@@ -1,8 +1,16 @@
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
-import { UserRound, GraduationCap, CalendarDays, MapPin, Phone, CircleAlert, RefreshCw, RotateCcw, CheckCircle2 } from 'lucide-react'
+import {
+  UserRound, GraduationCap, CalendarDays, MapPin, Phone, CircleAlert,
+  RefreshCw, RotateCcw, CheckCircle2, Undo2,
+} from 'lucide-react'
 import { useAuth, type Profile } from '../context/AuthContext'
 import LoadingScreen from '../components/LoadingScreen'
+import {
+  fetchMyApplications, withdrawApplication, fetchOwnerContact,
+  STATUS_CLASS, STATUS_LABEL, ownerResponse, isActiveStatus,
+} from '../lib/applications'
+import type { ApplicationView } from '../lib/applications'
 
 /** First non-empty string among likely profile columns (schema-tolerant:
  *  columns that don't exist simply return '' and we show a placeholder). */
@@ -35,6 +43,14 @@ function initialsFor(source: string): string {
     .toUpperCase()
 }
 
+/** "12 Jan 2027" for application / move-in dates (empty input → ""). */
+function formatDate(value: string | null | undefined): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 type EditForm = {
   fullName: string
   phone: string
@@ -64,6 +80,56 @@ export default function Student() {
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedNote, setSavedNote] = useState<string | null>(null)
+
+  // ---- My applications (real rows from `applications`) ----
+  const [apps, setApps] = useState<ApplicationView[]>([])
+  const [appsLoading, setAppsLoading] = useState(true)
+  const [appsError, setAppsError] = useState<string | null>(null)
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null)
+  // Owner contact for accepted applications (released by the database only
+  // once the owner has accepted this exact application).
+  const [ownerContacts, setOwnerContacts] = useState<Record<string, { name: string | null; phone: string | null }>>({})
+
+  const loadApplications = useCallback(async () => {
+    if (!user) {
+      setApps([])
+      setAppsLoading(false)
+      return
+    }
+    setAppsLoading(true)
+    setAppsError(null)
+    try {
+      const rows = await fetchMyApplications(user.id)
+      setApps(rows)
+      const withContact = rows.filter((row) => row.status === 'accepted' || row.status === 'allocated')
+      const entries = await Promise.all(
+        withContact.map(async (row) => [row.id, await fetchOwnerContact(row.id)] as const),
+      )
+      const map: Record<string, { name: string | null; phone: string | null }> = {}
+      for (const [id, contact] of entries) if (contact) map[id] = contact
+      setOwnerContacts(map)
+    } catch (err) {
+      setAppsError(err instanceof Error ? err.message : 'We could not load your applications.')
+    } finally {
+      setAppsLoading(false)
+    }
+  }, [user])
+
+  useEffect(() => { void loadApplications() }, [loadApplications])
+
+  async function handleWithdraw(app: ApplicationView) {
+    const label = app.listing?.name ?? 'this property'
+    if (!window.confirm(`Withdraw your application for "${label}"?\n\nThe owner will see it as withdrawn. This cannot be undone.`)) return
+    setWithdrawingId(app.id)
+    setAppsError(null)
+    const error = await withdrawApplication(app.id)
+    setWithdrawingId(null)
+    if (error) {
+      setAppsError(error)
+      return
+    }
+    await loadApplications()
+  }
 
   // Auto-hide the "saved" confirmation after a few seconds.
   useEffect(() => {
@@ -354,15 +420,85 @@ export default function Student() {
               <h2>My applications</h2>
               <p className="muted">Keep track of your accommodation journey.</p>
             </div>
-            <span className="count-pill">0 active</span>
+            <span className="count-pill">
+              {appsLoading ? '…' : `${apps.filter((app) => isActiveStatus(app.status)).length} active`}
+            </span>
           </div>
-          <div className="empty-state">
-            <b>No applications yet</b>
-            <p className="muted">When you apply to a PG, it will show up here.</p>
-            <Link className="button button-primary" to="/find">
-              <UserRound size={15} /> Find a PG
-            </Link>
-          </div>
+
+          {appsLoading && (
+            <div className="empty-state">
+              <span className="spinner dark spinner-lg" />
+              <b>Loading your applications…</b>
+            </div>
+          )}
+
+          {!appsLoading && appsError && (
+            <div className="profile-alert" role="alert">
+              <CircleAlert size={15} />
+              <span>{appsError}</span>
+              <button className="text-button" onClick={() => void loadApplications()}>
+                <RefreshCw size={13} /> Retry
+              </button>
+            </div>
+          )}
+
+          {!appsLoading && !appsError && apps.length === 0 && (
+            <div className="empty-state">
+              <b>No applications yet</b>
+              <p className="muted">When you apply to a PG, it will show up here.</p>
+              <Link className="button button-primary" to="/find">
+                <UserRound size={15} /> Find a PG
+              </Link>
+            </div>
+          )}
+
+          {apps.length > 0 && (
+            <div className="application-list">
+              {apps.map((app) => {
+                const contact = ownerContacts[app.id]
+                return (
+                  <div className="application-row" key={app.id}>
+                    <div className="application-info">
+                      <b>{app.listing?.name ?? 'Property no longer listed'}</b>
+                      <small>
+                        <MapPin size={12} />{' '}
+                        {app.listing
+                          ? [app.listing.area, app.listing.city].filter(Boolean).join(', ') || 'Location not set'
+                          : 'This property is no longer visible to students'}
+                      </small>
+                      <small>
+                        <CalendarDays size={12} /> Applied {formatDate(app.created_at)}
+                        {app.move_in_date ? ` · Move-in ${formatDate(app.move_in_date)}` : ' · Move-in not set'}
+                      </small>
+                      <small className="app-response">{ownerResponse(app.status)}</small>
+                      {contact?.phone && (
+                        <small className="app-contact">
+                          <Phone size={12} /> Owner contact: {contact.name ? `${contact.name} · ` : ''}{contact.phone}
+                        </small>
+                      )}
+                    </div>
+                    <div className="application-side">
+                      <span className={STATUS_CLASS[app.status] ?? 'status'}>
+                        {STATUS_LABEL[app.status] ?? app.status}
+                      </span>
+                      {app.status === 'pending' && (
+                        <button
+                          className="button button-outline"
+                          disabled={withdrawingId === app.id}
+                          onClick={() => void handleWithdraw(app)}
+                        >
+                          {withdrawingId === app.id
+                            ? <span className="spinner dark" aria-hidden="true" />
+                            : <Undo2 size={14} />}
+                          Withdraw
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </section>
       </div>
 
